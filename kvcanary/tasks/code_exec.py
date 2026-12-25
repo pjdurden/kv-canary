@@ -1,10 +1,28 @@
 import os
+import re
 import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
 from kvcanary.tasks.base import Task
 from kvcanary.types import Sample, EvalResult
+
+# Chat models wrap code in prose and a fence; pasting that into a program is always a SyntaxError.
+_FENCE = re.compile(r"```[^\n`]*\n(.*?)(?:```|\Z)", re.DOTALL)
+# Top-level text that ends a HumanEval function body (stop sequences of Chen et al., 2021).
+_BODY_END = re.compile(r"\n(?=class |def |#|if |print\(|```)")
+
+
+def extract_code(output: str) -> str:
+    """The code part of a completion: the first fenced block that defines a function (else the first
+    block), or an unfenced function body cut at the first top-level statement after it."""
+    blocks = _FENCE.findall(output)
+    if blocks:
+        return next((b for b in blocks if re.search(r"^\s*def ", b, re.M)), blocks[0])
+    if output.lstrip("\n")[:1].isspace():
+        return _BODY_END.split(output, maxsplit=1)[0]
+    return output
+
 
 @dataclass
 class SandboxResult:
@@ -39,7 +57,7 @@ class CodeExecTask(Task):
                        meta={"check": p["check"], "prefix": p.get("prefix", "")})
                 for p in self.problems]
     def evaluate(self, sample, output: str, **kw):
-        program = sample.meta.get("prefix", "") + output + "\n" + sample.meta["check"]
+        program = sample.meta.get("prefix", "") + extract_code(output) + "\n" + sample.meta["check"]
         res = run_in_sandbox(program, timeout=10)
         return EvalResult(scores={"pass@1": 1.0 if res.ok else 0.0},
                           detail={"stderr": res.stderr[:500]})

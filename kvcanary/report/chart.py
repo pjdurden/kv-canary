@@ -5,6 +5,8 @@ import matplotlib.pyplot as plt
 
 def _functional(scores: dict):
     """Functional accuracy from a functional-task cell, or None if this cell has none."""
+    if "call_correct" in scores:
+        return scores["call_correct"]
     if "func_correct" in scores:
         return scores["func_correct"]
     if "pass@1" in scores:
@@ -32,14 +34,16 @@ def _join(agg: dict) -> dict:
 def divergence_series(agg: dict) -> dict:
     """Per non-full method: budgets, functional normalized to full, perplexity-quality normalized to full.
 
-    func_norm = func / full_func   (1.0 = no functional loss).
+    func_norm = func / full_func   (1.0 = no functional loss; nan if the baseline scores 0).
     ppl_norm  = full_ppl / ppl     (1.0 = no perplexity rise; <1 = perplexity got worse).
     The divergence finding = func_norm cliffs while ppl_norm hugs 1.0.
     """
     data = _join(agg)
     base = data.get("full", {}).get(1.0, {"func": [], "ppl": None})
-    base_func = _mean(base["func"]) or 1.0
-    base_ppl = base["ppl"] or 1.0
+    # A baseline that scores 0 (or is missing) has nothing to lose: the ratio is undefined, and
+    # plotting 0/1 would draw a "functional collapse" that compression did not cause.
+    base_func = _mean(base["func"]) or float("nan")
+    base_ppl = base["ppl"] or float("nan")
     out = {}
     for method, budgets in data.items():
         if method == "full":

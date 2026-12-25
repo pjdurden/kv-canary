@@ -2,6 +2,8 @@ from kvcanary.metrics.sds import silent_degradation_score
 
 
 def _functional(scores: dict):
+    if "call_correct" in scores:
+        return scores["call_correct"]
     if "func_correct" in scores:
         return scores["func_correct"]
     if "pass@1" in scores:
@@ -17,7 +19,7 @@ def render_results_md(agg: dict) -> str:
     """Per (method, budget) table joining functional accuracy + perplexity, with SDS.
 
     SDS needs both a functional and a perplexity baseline; it renders as "-" when either is
-    absent (e.g. a code-only run with no perplexity task).
+    absent (e.g. a code-only run with no perplexity task) or the functional baseline is 0.
     """
     joined = {}
     for (method, budget, _task), s in agg.items():
@@ -39,7 +41,7 @@ def render_results_md(agg: dict) -> str:
         ppl_s = f"{ppl:.2f}" if ppl is not None else "-"
         if method == "full":
             sds_s = "0.0"
-        elif None not in (func, full_func, ppl, full_ppl):
+        elif None not in (func, full_func, ppl, full_ppl) and full_func > 0:
             sds_s = f"{silent_degradation_score(full_func, func, full_ppl, ppl):.1f}"
         else:
             sds_s = "-"

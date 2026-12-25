@@ -26,13 +26,12 @@ Design choices (kept honest on purpose — this is a *correctness* harness):
   keys/values for *this* forward; only the stored cache is shrunk, so the prefill attention is
   exact and only subsequent (decode) steps see the kept subset.
 
-VALIDATE ON THE GPU RUN (two known fidelity points, both fine on GPT2 / distilgpt2 which uses
-*learned absolute* positions, but must be checked on RoPE models like Qwen):
-  1. **Re-positioning.** HF caches keys *post-RoPE*. After eviction the kept keys carry their
-     original rotary phase, while the next decode token is placed at position
-     ``cache.get_seq_length() == keep`` — a gap vs its true prompt position. True StreamingLLM
-     re-ropes the kept keys to contiguous positions; that is not done here. Confirm the effect
-     (and whether it helps or hurts) on Qwen before trusting absolute numbers.
+FIDELITY POINTS on RoPE models like Qwen:
+  1. **Positions.** HF caches keys *post-RoPE*, so kept keys carry the phase of their original
+     position. ``HFBackend`` therefore passes the true ``position_ids`` for every token after the
+     prompt; left to itself the model would place it at ``cache.get_seq_length() == keep``, i.e.
+     *before* the recent tokens it follows. This is KVPress's default behaviour. True StreamingLLM
+     instead re-ropes the kept keys to contiguous positions; that is not done here.
   2. **cache_position / mask.** Confirm the model derives the decode mask from the *post-eviction*
      cache length (it should, via ``get_mask_sizes``), so no attention to dropped slots leaks in.
 """

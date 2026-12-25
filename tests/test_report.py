@@ -1,3 +1,4 @@
+import math
 import os
 from kvcanary.report.chart import render_divergence_chart, divergence_series
 from kvcanary.report.markdown import render_results_md
@@ -42,3 +43,19 @@ def test_markdown_sds_dash_when_no_perplexity():
     md = render_results_md(agg)
     assert "-" in md             # SDS undefined without a perplexity baseline
     assert "0.500" in md         # functional still reported
+
+
+def test_zero_functional_baseline_is_undefined_not_a_collapse():
+    # The documented distilgpt2 smoke run: the uncompressed model already scores 0.
+    agg = {("full", 1.0, "code"): {"pass@1": 0.0},
+           ("full", 1.0, "perplexity"): {"perplexity": 10.0},
+           ("streamingllm", 0.5, "code"): {"pass@1": 0.0},
+           ("streamingllm", 0.5, "perplexity"): {"perplexity": 10.0}}
+    assert math.isnan(divergence_series(agg)["streamingllm"]["func_norm"][0])
+    assert "| streamingllm | 0.5 | 0.000 | 10.00 | - |" in render_results_md(agg)
+
+
+def test_functional_uses_whole_call_not_just_the_name():
+    agg = {("full", 1.0, "tool"): {"func_correct": 1.0, "call_correct": 1.0},
+           ("snapkv", 0.5, "tool"): {"func_correct": 1.0, "call_correct": 0.25}}
+    assert divergence_series(agg)["snapkv"]["func_norm"] == [0.25]

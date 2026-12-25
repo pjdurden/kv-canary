@@ -8,11 +8,11 @@ from kvcanary.backends.compressed_cache import CompressedCache
 class HFBackend(Backend):
     """Real HuggingFace causal-LM backend.
 
-    Compression is now wired into HF's KV cache via :class:`CompressedCache`. The ``full``
-    baseline uses HF's fast ``model.generate`` path unchanged; lossy methods (quant / eviction)
-    run a controlled prefill+greedy-decode loop so the compressed cache actually shapes the
-    output. See ``compressed_cache.py`` for the per-family semantics and the two RoPE fidelity
-    points to validate on the GPU run.
+    Compression is wired into HF's KV cache via :class:`CompressedCache`. Every method, including
+    the ``full`` baseline, runs the same prefill + greedy-decode loop, so outputs differ only by
+    the cache. ``model.generate`` must not be used for the baseline: even with ``do_sample=False``
+    it applies the checkpoint's ``repetition_penalty`` (1.1 on Qwen2.5-0.5B-Instruct), which the
+    loop does not. See ``compressed_cache.py`` for the per-family semantics.
     """
 
     _DTYPES = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": torch.float32}
@@ -51,13 +51,7 @@ class HFBackend(Backend):
         ids = self.tok(prompt, return_tensors="pt").to(self.device)
         n_prompt = ids.input_ids.shape[1]
 
-        if getattr(compressor, "family", "none") == "none":
-            # Baseline: HF's fast path, identical to a normal run (no cache surgery).
-            out = self.model.generate(**ids, max_new_tokens=max_new_tokens, do_sample=False,
-                                      pad_token_id=self.tok.pad_token_id)
-            new_ids = out[0, n_prompt:]
-        else:
-            new_ids = self._compressed_generate(ids, compressor, max_new_tokens)
+        new_ids = self._greedy_generate(ids, compressor, max_new_tokens)
 
         text = self.tok.decode(new_ids, skip_special_tokens=True)
         seq_len = n_prompt + new_ids.shape[0]
@@ -65,9 +59,20 @@ class HFBackend(Backend):
                           latency_s=time.perf_counter() - t0,
                           kv_bytes_retained=compressor.kv_bytes_retained(self._full_kv_bytes(seq_len)))
 
+    def _eos_ids(self) -> set:
+        """Stop tokens: the tokenizer's plus the checkpoint's (chat models list several)."""
+        eos = getattr(self.model.generation_config, "eos_token_id", None)
+        ids = set(eos) if isinstance(eos, (list, tuple)) else {eos}
+        return (ids | {self.tok.eos_token_id}) - {None}
+
+    def _positions(self, start: int, length: int):
+        """True token positions. Kept keys carry the rotary phase of their original position, so
+        the model must not infer positions from the shorter, evicted cache."""
+        return torch.arange(start, start + length, device=self.device).unsqueeze(0)
+
     @torch.no_grad()
-    def _compressed_generate(self, ids, compressor, max_new_tokens):
-        """Greedy decode through a CompressedCache so lossy KV actually shapes the output."""
+    def _greedy_generate(self, ids, compressor, max_new_tokens):
+        """Greedy decode through a CompressedCache (lossless for the ``full`` baseline)."""
         cache = CompressedCache(compressor, config=self.model.config)
         needs_attn = bool(getattr(compressor, "needs_attention", False))
 
@@ -81,11 +86,13 @@ class HFBackend(Backend):
 
         next_id = out.logits[:, -1:, :].argmax(-1)        # [1, 1]
         collected = [next_id]
-        eos = self.tok.eos_token_id
-        for _ in range(max_new_tokens - 1):
-            if eos is not None and next_id.item() == eos:
+        eos = self._eos_ids()
+        n_prompt = ids.input_ids.shape[1]
+        for i in range(max_new_tokens - 1):
+            if next_id.item() in eos:
                 break
-            out = self.model(input_ids=next_id, past_key_values=cache, use_cache=True)
+            out = self.model(input_ids=next_id, past_key_values=cache, use_cache=True,
+                             position_ids=self._positions(n_prompt + i, 1))
             next_id = out.logits[:, -1:, :].argmax(-1)
             collected.append(next_id)
         return torch.cat(collected, dim=-1)[0]
@@ -121,7 +128,8 @@ class HFBackend(Backend):
         if needs_attn:
             cache.compress_prompt(out_ctx.attentions)
 
-        out_cont = self.model(input_ids=cont_ids, past_key_values=cache, use_cache=True)
+        out_cont = self.model(input_ids=cont_ids, past_key_values=cache, use_cache=True,
+                              position_ids=self._positions(c, n_tok - c))
         # Logits predicting each continuation token: the last context logit predicts cont[0], then
         # cont logits 0..L-2 predict cont 1..L-1.
         logits = torch.cat([out_ctx.logits[:, -1:, :], out_cont.logits[:, :-1, :]], dim=1)

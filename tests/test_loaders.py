@@ -34,7 +34,8 @@ def test_tool_set_matches_gold_schema_and_evaluates():
         # a model emitting the gold JSON verbatim must score a perfect call
         import json
         res = task.evaluate(s, output=json.dumps(p["gold"]))
-        assert res.scores == {"json_valid": 1.0, "func_correct": 1.0, "arg_match": 1.0}
+        assert res.scores == {"json_valid": 1.0, "func_correct": 1.0, "arg_match": 1.0,
+                                 "call_correct": 1.0}
 
 
 def test_code_prefix_forms_runnable_program():

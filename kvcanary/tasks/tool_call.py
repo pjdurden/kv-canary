@@ -1,5 +1,4 @@
 import json
-import re
 from kvcanary.tasks.base import Task
 from kvcanary.types import Sample, EvalResult
 
@@ -18,12 +17,13 @@ class ToolCallTask(Task):
 
     def evaluate(self, sample, output: str, **kw):
         gold = sample.meta["gold"]
-        scores = {"json_valid": 0.0, "func_correct": 0.0, "arg_match": 0.0}
-        m = re.search(r"\{.*\}", output, re.DOTALL)  # greedy: first { to last } (single-call outputs)
-        if not m:
+        scores = {"json_valid": 0.0, "func_correct": 0.0, "arg_match": 0.0, "call_correct": 0.0}
+        start = output.find("{")
+        if start < 0:
             return EvalResult(scores=scores)
         try:
-            call = json.loads(m.group(0))
+            # First object only: anything the model writes after a complete call is ignored.
+            call, _ = json.JSONDecoder().raw_decode(output, start)
         except json.JSONDecodeError:
             return EvalResult(scores=scores)
         scores["json_valid"] = 1.0
@@ -31,4 +31,6 @@ class ToolCallTask(Task):
         scores["arg_match"] = (
             1.0 if call.get("arguments") == gold["arguments"] else 0.0
         )
+        # The functional metric: right function AND right arguments.
+        scores["call_correct"] = scores["func_correct"] * scores["arg_match"]
         return EvalResult(scores=scores)
