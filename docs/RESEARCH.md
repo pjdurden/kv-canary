@@ -48,6 +48,10 @@ https://arxiv.org/abs/2605.17613 · https://arxiv.org/abs/2510.00231
 - **Hold Onto That Thought** (`arXiv:2512.12008`, Dec 2025) — 8 reasoning benchmarks (FOLIO, DROP,
   GSM8K, MATH-500, ReClor, StrategyQA, CommonSenseQA, OpenBookQA), built on the kvpress library.
 
+**Correction (2026-12-25):** executable code *is* already scored elsewhere. ZipCache
+(`arXiv:2405.14256`, May 2024, appendix C.2) and KVFundaBench (`arXiv:2502.01941`, Feb 2025, pass@1)
+both report HumanEval under KV compression. Only the tool-call half of the paragraph below stands.
+
 **Narrow survivor:** none of these score **executable-code-passing-unit-tests + valid-JSON/tool-call
 schema conformance** specifically (they do QA / retrieval / reasoning / instruction-following
 accuracy). That narrow corner is kv-canary's only remaining originality. Source:
@@ -64,7 +68,11 @@ original token position. Paper (`arXiv:2309.17453`, ICLR 2024):
 Worked example: cache `[0,1,2,3,6,7,8]` decoding token 9 uses positions `[0,1,2,3,4,5,6,7]`.
 HF transformers issue #35350 confirms post-RoPE eviction yields "confused position"; KVPress ships a
 `KeyRerotationPress` to correct it. **kv-canary evicts from a post-RoPE HuggingFace DynamicCache
-without re-roping → degraded-for-the-wrong-reason.** Source: https://arxiv.org/abs/2309.17453 ·
+without re-roping → degraded-for-the-wrong-reason.**
+
+**Partly fixed (2026-12-25):** new tokens used to be placed at the post-eviction cache length, before
+the recent tokens they follow. They now get their true position, as in KVPress's default pipeline, so
+relative distances are right. Re-roping to contiguous positions is still not implemented. Source: https://arxiv.org/abs/2309.17453 ·
 https://github.com/huggingface/transformers/issues/35350 · https://github.com/NVIDIA/kvpress
 
 ## Q4 — SnapKV per-head + pooling (CONFIRMED MISREPRESENTATION, 3-0)
@@ -113,7 +121,7 @@ hypothesis, fix re-roping + per-head-SnapKV-with-pooling, and add decode-time co
 
 ## Caveats on this audit
 
-Fast-moving subfield (key papers Oct/Dec 2025, May 2026; KVPress v0.3.0 June 2026) — the prior-art
+Fast-moving subfield (key papers Oct/Dec 2025, May 2026; KVPress v0.5.x since Jan 2026) — the prior-art
 picture can shift in months. Q1–Q4 rest on primary sources with unanimous/near-unanimous votes and
 are robust; Q5 is medium confidence (lives inside a synthesizing verifier's note, not a separately
 primary-cited claim).

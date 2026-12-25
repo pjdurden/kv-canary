@@ -40,10 +40,11 @@ kill costs only the in-flight cell. Tune with env: `DEVICE DATA LIMIT MAXNEW DTY
 
 ## Known fidelity caveat — carry into the write-up
 
-- **RoPE re-positioning.** HF caches keys post-RoPE; after eviction the kept keys keep their original
-  rotary phase while the next decode token is placed at the post-eviction cache length, so relative
-  positions are slightly distorted (true StreamingLLM re-ropes the kept keys; this does not).
-  Empirically this does **not** break the run: on Qwen2.5-0.5B (CPU) output stays coherent and
+- **RoPE positions.** HF caches keys post-RoPE, so kept keys keep the phase of their original
+  position, and new tokens are given their true position too. True StreamingLLM instead re-ropes the
+  kept keys to contiguous positions; this does not. The figures below predate that fix (new tokens
+  were placed at the post-eviction cache length) and must be re-measured before use.
+  Before the fix, on Qwen2.5-0.5B (CPU) output stays coherent and
   divergence is large (full ppl ≈ 5 → streamingllm@0.25 ≈ 20 → snapkv@0.25 ≈ 364). Absolute numbers
   could shift under proper re-roping, so report the method as "eviction over HF post-RoPE cache" and
   flag re-roping as the obvious refinement.

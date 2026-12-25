@@ -97,8 +97,8 @@ python scripts/aggregate_and_report.py results/raw/smoke.jsonl
     are simplified and a faithful reviewer would flag them: StreamingLLM evicts from a post-RoPE cache
     <em>without re-roping</em>, and SnapKV is head-averaged without pooling — so treat these as
     "-style" eviction, not exact reproductions. Functional-degradation-under-KV-compression is also
-    already measured by NVIDIA KVPress and others; the narrow niche here is executable-code +
-    tool-schema conformance vs. perplexity. Full cited audit:
+    already measured by NVIDIA KVPress and others, and HumanEval under compression by ZipCache and
+    KVFundaBench; the narrow niche here is tool-call correctness vs. perplexity. Full cited audit:
     <a href="https://github.com/pjdurden/kv-canary/blob/main/docs/RESEARCH.md">RESEARCH.md</a>.
   </div>
 

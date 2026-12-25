@@ -2,7 +2,7 @@
 #
 # RUNBOOK step 2: run this on Qwen2.5-0.5B FIRST to debug the CompressedCache on a RoPE model
 # (distilgpt2 uses learned absolute positions and can't expose the two RoPE fidelity points —
-# post-eviction re-positioning and the decode mask; see compressed_cache.py). One small model,
+# post-eviction positions and the decode mask; see compressed_cache.py). One small model,
 # one budget per family plus an aggressive 0.25 to actually perturb output, short outputs.
 #
 # What "validated" looks like:
@@ -19,6 +19,6 @@ compressors:
   - {method: full,         budget: 1.0}
   - {method: quantized,    budget: 0.25}    # int4 KV
   - {method: streamingllm, budget: 0.5}
-  - {method: streamingllm, budget: 0.25}    # aggressive: stresses RoPE re-positioning
+  - {method: streamingllm, budget: 0.25}    # aggressive: stresses post-eviction positions
   - {method: snapkv,       budget: 0.5}
   - {method: snapkv,       budget: 0.25}

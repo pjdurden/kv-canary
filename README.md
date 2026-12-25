@@ -20,9 +20,10 @@ benchmark metrics hide these per-instruction failures.
 
 **Scope & prior art (honest).** Functional/downstream degradation under KV compression is *already*
 measured by [NVIDIA KVPress](https://github.com/NVIDIA/kvpress), Pitfalls (IFEval), and
-[arXiv:2512.12008](https://arxiv.org/abs/2512.12008) (8 reasoning benchmarks). What those don't score
-is **executable code (pass@k) and JSON/tool-call schema conformance** specifically — that narrow
-target, contrasted against perplexity, is kv-canary's niche. See
+[arXiv:2512.12008](https://arxiv.org/abs/2512.12008) (8 reasoning benchmarks). Executable code is
+measured too: [ZipCache](https://arxiv.org/abs/2405.14256) and
+[KVFundaBench](https://arxiv.org/abs/2502.01941) report HumanEval under KV compression. We have not
+found **tool-call correctness contrasted against perplexity**; that is kv-canary's niche. See
 [`docs/RESEARCH.md`](docs/RESEARCH.md) for the full cited gap audit, including known implementation
 limitations (StreamingLLM re-roping, per-head SnapKV) that a faithful run must address.
 
@@ -58,7 +59,7 @@ breaks is the most deceptive case of all, and SDS reports it as maximally silent
 | token eviction | StreamingLLM, SnapKV | fraction of tokens kept |
 
 Against two objective, KV-eviction-sensitive functional tasks — **code execution** (pass@1) and
-**tool/JSON calling** (valid + correct-function + arg-match) — contrasted with **perplexity** on a
+**tool/JSON calling** (`call_correct`: valid + correct-function + arg-match) — contrasted with **perplexity** on a
 held-out set. All on a shared *KV-memory-retained* x-axis, so quantization and eviction are directly
 comparable (and the fact that equal memory budgets degrade them differently is the finding).
 
@@ -73,7 +74,8 @@ python scripts/aggregate_and_report.py results/raw/smoke.jsonl
 # -> report/divergence.png, report/RESULTS.md
 ```
 
-> The smoke run uses `distilgpt2` and proves the harness runs. See the note on the v1 deferral below
+> The smoke run uses `distilgpt2`, whose uncompressed functional score is expected to be 0, so
+> functional loss and SDS are undefined (blank / `-`); it only proves the harness runs. See the note on the v1 deferral below
 > for why the *finding* itself needs a GPU.
 
 Run the fast test suite:
@@ -115,15 +117,15 @@ is real (not NULL). The headline GPU run on a real instruct model is documented 
 
 - **The method implementations are simplified and a faithful reviewer would flag two of them.**
   StreamingLLM here evicts from a *post-RoPE* HF cache **without re-roping** kept keys to contiguous
-  cache positions — the real method caches keys pre-RoPE and re-indexes positions, so eviction here
-  is degraded partly *for the wrong reason* (see RESEARCH.md Q3). SnapKV here **averages attention
+  cache positions. Kept and new tokens both use their true positions (KVPress's default), whereas the
+  real method re-indexes positions to the cache (see RESEARCH.md Q3). SnapKV here **averages attention
   over heads** with no pooling, whereas real SnapKV selects **per-head with a max-pool clustering
   step** (Q4). Treat these as "StreamingLLM-/SnapKV-style" eviction, not exact reproductions.
 - **"Perplexity is blind" is a hypothesis under test, not a cited result.** VeriCache shows the
   functional failures; no paper shows perplexity fails to warn. kv-canary measures whether it does.
 - **Prior art exists.** KVPress / Pitfalls / arXiv:2512.12008 already measure functional/downstream
-  degradation under KV compression; kv-canary's narrow niche is executable-code + tool-schema
-  conformance specifically. The originality is that corner, not the phenomenon.
+  degradation under KV compression; HumanEval pass@1 is covered by ZipCache and
+  KVFundaBench; kv-canary's narrow niche is tool-call correctness contrasted with perplexity. The originality is that corner, not the phenomenon.
 - **Design scope.** Compression is applied to the prompt once (no decode-time rolling); VeriCache's
   failures accrue over long *decode*, so this design under-exercises that regime (RESEARCH.md §Deeper
   problems). Quant is per-tensor absmax and `bits/16` ignores scale/zero-point overhead.
