@@ -29,3 +29,7 @@ line-length = 88
 # tests legitimately import after pytest.importorskip(...) and append imports next to the
 # tests that use them, which both trip E402 (import-not-at-top).
 "tests/**" = ["E402"]
+
+# Pin the rule set: ruff 0.17 widened its defaults, which fails CI on unchanged files.
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
