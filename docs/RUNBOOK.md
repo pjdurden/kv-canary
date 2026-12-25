@@ -44,6 +44,17 @@ kill costs only the in-flight cell. Tune with env: `DEVICE DATA LIMIT MAXNEW DTY
   position, and new tokens are given their true position too. True StreamingLLM instead re-ropes the
   kept keys to contiguous positions; this does not. The figures below predate that fix (new tokens
   were placed at the post-eviction cache length) and must be re-measured before use.
+  Mean perplexity on Llama-3.2-1B (base, CPU fp32, 8 paragraphs of the Git manual, 2026-12-25),
+  uncompressed 7.24:
+
+  | cell | old positions | true positions |
+  |---|---|---|
+  | streamingllm@0.5 | 20.43 | 8.07 |
+  | streamingllm@0.25 | 16.72 | 8.83 |
+  | snapkv@0.5 | 15.33 | 7.58 |
+  | snapkv@0.25 | 14.93 | 8.86 |
+
+  Most of the old perplexity rise came from the misplaced tokens, not from eviction.
   Before the fix, on Qwen2.5-0.5B (CPU) output stays coherent and
   divergence is large (full ppl ≈ 5 → streamingllm@0.25 ≈ 20 → snapkv@0.25 ≈ 364). Absolute numbers
   could shift under proper re-roping, so report the method as "eviction over HF post-RoPE cache" and
